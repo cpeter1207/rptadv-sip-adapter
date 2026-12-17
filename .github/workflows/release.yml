@@ -1,0 +1,33 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  actions: read
+  pull-requests: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Download previously verified native packages for the exact tagged tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          commit=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$commit" origin/main
+          python3 ci/promote-pr.py "$GITHUB_REPOSITORY" "$commit" packages
+      - name: Verify release asset cohort and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash ci/prepare-release.sh packages "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --prerelease \
+            packages/*/*.deb "packages/$GITHUB_REF_NAME-debian-source.tar.gz" \
+            packages/release-manifest.json
