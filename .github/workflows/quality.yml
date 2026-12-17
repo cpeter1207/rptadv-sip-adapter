@@ -36,6 +36,8 @@ jobs:
       EXPECTED_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v7
+      - name: Trust the checked-out workspace for native build steps
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install pinned Sofia SDK and runtime
         shell: bash
         run: |
