@@ -1,0 +1,5 @@
+rptadv-sip-adapter (0.1.0~alpha1-1) trixie; urgency=medium
+
+  * Package the existing SIP adapter independently from the controller.
+
+ -- RPT Advanced contributors <cpeter1207@users.noreply.github.com>  Thu, 17 Dec 2026 00:00:00 +0000

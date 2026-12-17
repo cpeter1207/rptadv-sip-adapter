@@ -1,0 +1,83 @@
+name: Required quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/cpeter1207/rpt-advanced-quality-debian13@sha256:c3800ed0094d0d01284b70481d3189a76044042b2900594115db2e2a41f2d0fa
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check formatting and lint
+        run: make lint
+      - name: Check CI helper syntax
+        run: |
+          set -eu
+          for helper in ci/*.sh; do bash -n "$helper"; done
+          python3 -m py_compile ci/*.py
+          python3 ci/test_promote_pr.py
+  native:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ghcr.io/cpeter1207/rpt-advanced-quality-debian13@sha256:c3800ed0094d0d01284b70481d3189a76044042b2900594115db2e2a41f2d0fa
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Trust the checked-out workspace for native build steps
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install pinned Sofia SDK and runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dpkg --print-architecture)" = "$EXPECTED_ARCH"
+          bash ci/fetch-sofia.sh "$RUNNER_TEMP/sofia-sdk"
+          apt-get install -y --no-install-recommends "$RUNNER_TEMP"/sofia-sdk/*.deb
+      - name: Static and documentation checks
+        if: matrix.arch == 'amd64'
+        run: make static-analysis docs
+      - name: Strict Rust coverage with real SIP loopback fixtures
+        if: matrix.arch == 'amd64'
+        run: bash ci/coverage.sh
+      - name: Build and verify native Debian packages
+        env:
+          # AMD64 already ran the complete unit and wire suite under coverage.
+          DEB_BUILD_OPTIONS: ${{ matrix.arch == 'amd64' && 'parallel=2 nocheck' || 'parallel=2' }}
+        run: bash ci/package.sh
+      - name: Record the exact tested checkout
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf "%s\n" "$GITHUB_SHA" "$(git rev-parse "HEAD^{tree}")" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PR_NUMBER" > build/packages/tested-checkout
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sip-packages-${{ matrix.arch }}
+          path: build/packages/
+          if-no-files-found: error
+          retention-days: 14
+  required:
+    name: Required quality gate
+    runs-on: ubuntu-24.04
+    needs: [static, native]
+    if: always() && github.event_name == 'pull_request'
+    steps:
+      - name: Require both native checks and strict coverage
+        env:
+          NATIVE_RESULT: ${{ needs.native.result }}
+          STATIC_RESULT: ${{ needs.static.result }}
+        run: test "$NATIVE_RESULT" = success && test "$STATIC_RESULT" = success

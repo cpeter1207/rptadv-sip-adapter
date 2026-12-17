@@ -1,0 +1,8 @@
+/target/
+/build/
+/sdk/
+/inputs/
+/controller.Cargo.lock
+/SIP-ALPHA36-SOURCE.sha256
+
+__pycache__/

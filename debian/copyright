@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: rptadv-sip-adapter
+Source: https://github.com/cpeter1207/rpt_advanced/tree/99c1867b09d128dabc4f537d0800fa6df7381622/rust/sip-adapter
+
+Files: *
+Copyright: RPT Advanced contributors
+License: GPL-2.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License version 2, or (at your
+ option) any later version. See /usr/share/common-licenses/GPL-2 and COPYING
+ for the full text. Sofia-SIP is a separate dynamically linked dependency.

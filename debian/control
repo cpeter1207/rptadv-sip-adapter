@@ -1,0 +1,25 @@
+Source: rptadv-sip-adapter
+Section: libs
+Priority: optional
+Maintainer: RPT Advanced contributors <cpeter1207@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cargo (>= 1.88), rustc (>= 1.88), libclang-dev,
+ libsofia-sip-ua-dev (>= 1.13.19) <!pkg.rptadv-sip-adapter.sdk>, python3 <!nocheck>
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/cpeter1207/rptadv-sip-adapter
+
+Package: librptadv-sip-adapter2
+Architecture: any
+Multi-Arch: same
+Depends: ${misc:Depends}, ${shlibs:Depends}, libsofia-sip-ua0 (>= 1.13.19)
+Description: versioned SIP adapter runtime for RPT Advanced
+ Native Sofia-backed SIP signaling for the Phone gateway, independent of
+ the RPT Advanced controller service.
+
+Package: librptadv-sip-adapter-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: same
+Depends: ${misc:Depends}, librptadv-sip-adapter2 (= ${binary:Version})
+Description: development interface for the RPT Advanced SIP adapter
+ Public declarations and the link name for the versioned SIP runtime.
