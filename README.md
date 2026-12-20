@@ -38,3 +38,11 @@ Each release manifest links the ARM64 packages to the tagged
 The archive includes the Debian source descriptor, original tarball and
 packaging changes. The SD image builder checks that the URLs
 for the packages and source point to the same release.
+
+GitHub can return an empty pull request list on an Actions run after
+merge. The release looks up the merged pull request from the tagged
+commit and matches its exact head and branch to the successful run.
+Both native jobs, the static checks and the required gate must pass on
+that attempt. The two package receipts must agree on the pull request,
+run, attempt and checkout. The tested and tagged commits must have the
+same ordered parents and tree. Any conflicting association stops release.

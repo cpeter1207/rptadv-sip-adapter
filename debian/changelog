@@ -1,3 +1,10 @@
+rptadv-sip-adapter (0.1.0~alpha3-1) trixie; urgency=medium
+
+  * Verify the merged pull request, native job attempts and checkout
+    parents when GitHub omits the run's pull request list after merge.
+
+ -- Codex <codex@users.noreply.github.com>  Sun, 20 Dec 2026 19:12:00 +0000
+
 rptadv-sip-adapter (0.1.0~alpha2-1) trixie; urgency=medium
 
   * Include the tagged Debian source URL and SHA-256 digest in the release
