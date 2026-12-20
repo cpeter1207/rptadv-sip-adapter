@@ -21,30 +21,65 @@ def validate_run(run, pr, repository_id, workflow_id):
         and run["conclusion"] == "success",
         "Not a successful same-repository quality PR run",
     )
-    rows = [row for row in run["pull_requests"] if row["number"] == pr["number"]]
-    require(len(rows) == 1, "Run is not associated with exactly this merged PR")
-    row = rows[0]
     require(
-        row["head"]["repo"]["id"] == row["base"]["repo"]["id"] == repository_id
-        and row["base"]["ref"] == "main"
-        and row["head"]["sha"] == pr["head"]["sha"],
-        "GitHub run PR association does not match the merged same-repo head",
+        run["path"] == ".github/workflows/quality.yml"
+        and run["head_sha"] == pr["head"]["sha"]
+        and run["head_branch"] == pr["head"]["ref"],
+        "Quality run does not match the merged PR head",
     )
-    return row
+    # GitHub can return an empty pull_requests array after merge. The tagged
+    # commit's merged PR supplies both parents. Never ignore a conflicting row.
+    rows = run["pull_requests"]
+    require(isinstance(rows, list), "Missing PR association metadata")
+    if rows:
+        require(
+            len(rows) == 1 and rows[0]["number"] == pr["number"],
+            "Run is not associated with exactly this merged PR",
+        )
+        row = rows[0]
+        require(
+            row["head"]["repo"]["id"] == row["base"]["repo"]["id"] == repository_id
+            and row["base"]["ref"] == "main"
+            and row["base"]["sha"] == pr["base"]["sha"]
+            and row["head"]["ref"] == run["head_branch"]
+            and row["head"]["sha"] == pr["head"]["sha"],
+            "GitHub run PR association disagrees with the merged base or head",
+        )
 
 
-def validate_checkout(run, row, checkout, tagged, receipt):
+def validate_jobs(run, jobs):
+    for name in ("static", "native (amd64, ubuntu-24.04)", "native (arm64, ubuntu-24.04-arm)",
+                 "Required quality gate"):
+        selected = [job for job in jobs if job["name"] == name]
+        require(len(selected) == 1, f"Missing or ambiguous job: {name}")
+        job = selected[0]
+        require(
+            job["run_id"] == run["id"]
+            and job["run_attempt"] == run["run_attempt"]
+            and job["head_sha"] == run["head_sha"]
+            and job["head_branch"] == run["head_branch"]
+            and job["status"] == "completed"
+            and job["conclusion"] == "success",
+            f"Job did not pass on this exact attempt: {name}",
+        )
+
+
+def validate_checkout(run, pr, checkout, tagged, receipt):
     sha, tree, run_id, attempt, number = receipt
     require(
         (run_id, attempt, number)
-        == (str(run["id"]), str(run["run_attempt"]), str(row["number"])),
+        == (str(run["id"]), str(run["run_attempt"]), str(pr["number"])),
         "Attestation belongs to a different run, attempt, or PR",
     )
-    require(run["head_sha"] in (row["head"]["sha"], sha), "Run head mismatch")
+    parents = [pr["base"]["sha"], pr["head"]["sha"]]
+    require(
+        [parent["sha"] for parent in tagged["parents"]] == parents,
+        "Tag parents do not match the merged PR",
+    )
     require(
         checkout["sha"] == sha
         and [parent["sha"] for parent in checkout["parents"]]
-        == [row["base"]["sha"], row["head"]["sha"]],
+        == parents,
         "Attested checkout is not the authenticated synthetic PR merge",
     )
     require(
@@ -86,18 +121,13 @@ def main(repository, commit, destination):
         "-f", "status=success",
         "-f", "per_page=100",
     )["workflow_runs"]
-    matches = [r for r in runs if any(p["number"] == pr["number"] for p in r["pull_requests"])]
+    matches = [r for r in runs if r["head_sha"] == pr["head"]["sha"]
+               and r["head_branch"] == pr["head"]["ref"]]
     require(bool(matches), "No successful full run for the exact merged PR")
     run = max(matches, key=lambda item: item["id"])
-    row = validate_run(run, pr, repository_id, workflow_id)
+    validate_run(run, pr, repository_id, workflow_id)
     jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs")["jobs"]
-    gates = [job for job in jobs if job["name"] == "Required quality gate"]
-    require(
-        len(gates) == 1
-        and gates[0]["status"] == "completed"
-        and gates[0]["conclusion"] == "success",
-        "The run attempt did not pass its named full native quality gate",
-    )
+    validate_jobs(run, jobs)
     gh("run", "download", str(run["id"]), "-R", repository, "-p", "sip-packages-*",
        "--dir", str(destination))
     receipts = [
@@ -113,7 +143,7 @@ def main(repository, commit, destination):
     tagged = api(f"git/commits/{commit}")
     require(tagged["sha"] == commit, "Tag commit lookup mismatch")
     checkout = api(f"git/commits/{checkout_sha}")
-    validate_checkout(run, row, checkout, tagged, receipts[0])
+    validate_checkout(run, pr, checkout, tagged, receipts[0])
     print(f"Promoting verified exact commit tree {tree} from PR #{pr['number']} run {run['id']}")
 
 
