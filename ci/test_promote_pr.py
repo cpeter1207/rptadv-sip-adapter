@@ -1,7 +1,10 @@
-"""Local tests for authenticated PR proof; no network or GitHub mutation."""
+"""Check release promotion and manifest generation offline."""
 import copy
+import hashlib
 import importlib.util
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,6 +107,23 @@ class Proof(unittest.TestCase):
             self.assertIn("repos/owner/sip/actions/runs/14/attempts/2/jobs", args[4])
             self.assertEqual(args[5][:6], ("run", "download", "14", "-R", "owner/sip", "-p"))
             self.assertIn("repos/owner/sip/git/commits/" + self.receipt[0], args[7])
+
+
+class ReleaseManifest(unittest.TestCase):
+    def test_debian_source_asset_is_bound_to_the_tag(self):
+        script = Path(__file__).with_name("release-manifest.py")
+        repo, tag = "owner/sip", "v0.1.0-alpha2"
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / f"{tag}-debian-source.tar.gz"
+            source.write_bytes(b"release archive")
+            subprocess.run([sys.executable, script, temp, repo, tag], check=True)
+            manifest = json.loads((Path(temp) / "release-manifest.json").read_bytes())
+            self.assertEqual(manifest["sources"], {
+                repo: {
+                    "url": f"https://github.com/{repo}/releases/download/{tag}/{source.name}",
+                    "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                }
+            })
 
 
 if __name__ == "__main__":

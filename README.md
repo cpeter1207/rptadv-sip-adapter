@@ -32,3 +32,9 @@ packages come from a same-repository pull request. Tag the exact merge
 on main before its native artifacts expire. The release refuses a
 different Git tree, a stale artifact, or a missing PR proof; refresh and
 retest the PR against main rather than releasing untested changes.
+
+Each release manifest links the ARM64 packages to the tagged
+`<tag>-debian-source.tar.gz` archive and records its SHA-256 digest.
+The archive includes the Debian source descriptor, original tarball and
+packaging changes. The SD image builder checks that the URLs
+for the packages and source point to the same release.
